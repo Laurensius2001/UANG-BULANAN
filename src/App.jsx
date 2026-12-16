@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
-import { Plus, RotateCcw } from 'lucide-react';
+import { Plus, RotateCcw, Lock, ArrowLeft, Eye, EyeOff, LogIn } from 'lucide-react';
 import Navbar from './components/Navbar';
 import MonthSelector from './components/MonthSelector';
 import SummaryCards from './components/SummaryCards';
@@ -17,6 +17,7 @@ import {
   getStoredToken,
   loginAdmin,
   setStoredToken,
+  verifyAdminToken,
 } from './utils/api';
 import {
   createSampleTransactions,
@@ -43,22 +44,62 @@ export default function App() {
   const [budgetModalTab, setBudgetModalTab] = useState('add');
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
 
+  const [pathname, setPathname] = useState(() => window.location.pathname || '/');
   const [adminToken, setAdminToken] = useState(() => getStoredToken());
-  const [forcePublicView, setForcePublicView] = useState(() => {
-    try {
-      return new URLSearchParams(window.location.search).get('view') === 'public';
-    } catch {
-      return false;
-    }
-  });
+  const [isAuthChecked, setIsAuthChecked] = useState(false);
   const [storageMode, setStorageMode] = useState('local');
   const [isLoadingData, setIsLoadingData] = useState(true);
 
+  // State untuk halaman login khusus /admin saat belum login
+  const [adminUserInput, setAdminUserInput] = useState('');
+  const [adminPassInput, setAdminPassInput] = useState('');
+  const [showAdminPass, setShowAdminPass] = useState(false);
+  const [adminLoginError, setAdminLoginError] = useState('');
+  const [adminLoginLoading, setAdminLoginLoading] = useState(false);
+
   const [toast, setToast] = useState(null);
 
-  const isAdmin = !forcePublicView && Boolean(adminToken);
+  const isAdminRoute = pathname === '/admin' || pathname.startsWith('/admin/');
+  const isAdmin = isAdminRoute && isAuthChecked && Boolean(adminToken);
+
   const lastSnapshotRef = useRef('');
   const syncInFlightRef = useRef(false);
+
+  const navigateTo = useCallback((nextPath) => {
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, '', nextPath);
+    }
+    setPathname(nextPath);
+  }, []);
+
+  // Sinkronisasi tombol Back / Forward browser
+  useEffect(() => {
+    const handlePopState = () => {
+      setPathname(window.location.pathname || '/');
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  // Verifikasi sesi admin saat membuka /admin
+  useEffect(() => {
+    let active = true;
+    if (!adminToken) {
+      setIsAuthChecked(true);
+      return;
+    }
+    verifyAdminToken(adminToken).then((valid) => {
+      if (!active) return;
+      if (!valid) {
+        setStoredToken('');
+        setAdminToken('');
+      }
+      setIsAuthChecked(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [adminToken]);
 
   const syncFromCloud = useCallback(async () => {
     if (syncInFlightRef.current) return;
@@ -227,17 +268,28 @@ export default function App() {
     const { token } = await loginAdmin(username, password);
     setStoredToken(token);
     setAdminToken(token);
-    if (forcePublicView) {
-      setForcePublicView(false);
-      try {
-        const url = new URL(window.location.href);
-        url.searchParams.delete('view');
-        window.history.replaceState({}, '', url.pathname + url.search);
-      } catch {
-        // ignore
-      }
+    setIsAuthChecked(true);
+    navigateTo('/admin');
+    setToast({ message: 'Berhasil masuk ke halaman Admin.' });
+  };
+
+  const handleAdminGateSubmit = async (e) => {
+    e.preventDefault();
+    if (!adminUserInput.trim() || !adminPassInput) {
+      setAdminLoginError('Username dan password wajib diisi.');
+      return;
     }
-    setToast({ message: 'Berhasil masuk ke mode Admin.' });
+    setAdminLoginLoading(true);
+    setAdminLoginError('');
+    try {
+      await handleLogin(adminUserInput.trim(), adminPassInput);
+      setAdminUserInput('');
+      setAdminPassInput('');
+    } catch (err) {
+      setAdminLoginError(err.message || 'Username atau password salah.');
+    } finally {
+      setAdminLoginLoading(false);
+    }
   };
 
   const handleLogout = () => {
@@ -246,7 +298,8 @@ export default function App() {
     setEditingItem(null);
     setIsMobileModalOpen(false);
     setIsBudgetModalOpen(false);
-    setToast({ message: 'Keluar dari mode Admin.' });
+    navigateTo('/');
+    setToast({ message: 'Keluar dari halaman Admin.' });
   };
 
   const handleSaveMonthlyBudget = async (monthKey, amount) => {
@@ -370,69 +423,117 @@ export default function App() {
     }
   };
 
-  const handleExportData = () => {
-    const payload = {
-      exportedAt: new Date().toISOString(),
-      transactions,
-      monthlyBudgets,
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {
-      type: 'application/json',
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `uangbulanan-c211-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setToast({ message: `Berhasil export ${transactions.length} transaksi.` });
-  };
+  // Jika membuka /admin tanpa sesi login yang valid, tampilkan halaman Login Admin terproteksi
+  if (isAdminRoute && !isAdmin) {
+    return (
+      <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+        <Navbar
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          isAdmin={false}
+          onOpenLogin={() => navigateTo('/admin')}
+          onLogout={handleLogout}
+        />
 
-  const handleImportData = async (file) => {
-    if (!isAdmin) return;
-    try {
-      const text = await file.text();
-      const parsed = JSON.parse(text);
-      const importedTx = Array.isArray(parsed?.transactions) ? parsed.transactions : [];
-      const importedBudgets =
-        parsed?.monthlyBudgets && typeof parsed.monthlyBudgets === 'object'
-          ? parsed.monthlyBudgets
-          : {};
+        <main className="flex-1 flex items-center justify-center p-4">
+          {!isAuthChecked ? (
+            <div className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+              Memeriksa sesi admin...
+            </div>
+          ) : (
+            <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-xl space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <Lock className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                    Login Admin
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Masuk untuk mengakses halaman /admin
+                  </p>
+                </div>
+              </div>
 
-      if (importedTx.length === 0 && Object.keys(importedBudgets).length === 0) {
-        setToast({ message: 'File JSON kosong atau format tidak sesuai.' });
-        return;
-      }
+              <form onSubmit={handleAdminGateSubmit} className="space-y-3.5">
+                <div>
+                  <label htmlFor="gate-username" className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+                    Username
+                  </label>
+                  <input
+                    id="gate-username"
+                    type="text"
+                    autoFocus
+                    autoComplete="username"
+                    value={adminUserInput}
+                    onChange={(e) => {
+                      setAdminUserInput(e.target.value);
+                      if (adminLoginError) setAdminLoginError('');
+                    }}
+                    placeholder="Masukkan username"
+                    className="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 transition"
+                  />
+                </div>
 
-      setToast({ message: `Mengimpor ${importedTx.length} transaksi...` });
+                <div>
+                  <label htmlFor="gate-password" className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+                    Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="gate-password"
+                      type={showAdminPass ? 'text' : 'password'}
+                      autoComplete="current-password"
+                      value={adminPassInput}
+                      onChange={(e) => {
+                        setAdminPassInput(e.target.value);
+                        if (adminLoginError) setAdminLoginError('');
+                      }}
+                      placeholder="Masukkan password"
+                      className="w-full pl-3.5 pr-10 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 transition"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowAdminPass((prev) => !prev)}
+                      aria-label={showAdminPass ? 'Sembunyikan password' : 'Tampilkan password'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                    >
+                      {showAdminPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
 
-      if (storageMode === 'cloud') {
-        for (const item of importedTx) {
-          await apiSaveTransaction(item, adminToken);
-        }
-        for (const [monthKey, amount] of Object.entries(importedBudgets)) {
-          await apiSaveBudget(monthKey, Number(amount) || 0, adminToken);
-        }
-        lastSnapshotRef.current = '';
-        await syncFromCloud();
-        notifyOtherTabs();
-      } else {
-        setTransactions((prev) => {
-          const map = new Map(prev.map((t) => [t.id, t]));
-          importedTx.forEach((t) => map.set(t.id, t));
-          return Array.from(map.values());
-        });
-        setMonthlyBudgets((prev) => ({ ...prev, ...importedBudgets }));
-        notifyOtherTabs();
-      }
+                {adminLoginError && (
+                  <p className="text-xs font-medium text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/10 px-3 py-2 rounded-lg">
+                    {adminLoginError}
+                  </p>
+                )}
 
-      setToast({
-        message: `Berhasil migrasi ${importedTx.length} transaksi & uang bulanan!`,
-      });
-    } catch (err) {
-      setToast({ message: err.message || 'Gagal mengimpor file JSON.' });
-    }
-  };
+                <button
+                  type="submit"
+                  disabled={adminLoginLoading}
+                  className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white shadow-sm shadow-emerald-600/20 transition cursor-pointer"
+                >
+                  <LogIn className="w-4 h-4" />
+                  {adminLoginLoading ? 'Memproses...' : 'Masuk ke Admin'}
+                </button>
+              </form>
+
+              <button
+                type="button"
+                onClick={() => navigateTo('/')}
+                className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Kembali ke Halaman Publik
+              </button>
+            </div>
+          )}
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
@@ -442,8 +543,6 @@ export default function App() {
         isAdmin={isAdmin}
         onOpenLogin={() => setIsLoginModalOpen(true)}
         onLogout={handleLogout}
-        onExportData={handleExportData}
-        onImportData={handleImportData}
       />
 
       <main className="flex-1 flex flex-col lg:min-h-0 lg:overflow-hidden w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-5 pb-24 lg:pb-5 gap-4">

@@ -62,6 +62,25 @@ export async function loginAdmin(username, password) {
   throw new Error('Username atau password salah.');
 }
 
+export async function verifyAdminToken(token) {
+  if (!token) return false;
+  try {
+    const res = await fetch('/api/verify', {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      cache: 'no-store',
+    });
+    const data = await parseJsonSafe(res);
+    if (data !== null) {
+      return res.ok && Boolean(data.ok);
+    }
+  } catch {
+    // fallback to local check
+  }
+  return token === 'local-admin-session';
+}
+
 export async function fetchAllData() {
   try {
     const res = await fetch(`/api/data?_t=${Date.now()}`, { cache: 'no-store' });
