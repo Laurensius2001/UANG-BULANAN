@@ -1,6 +1,15 @@
-import { Wallet, Sun, Moon, Plus, Trash2 } from 'lucide-react';
+import { Wallet, Sun, Moon, Plus, Trash2, LogIn, LogOut, ShieldCheck } from 'lucide-react';
 
-export default function Navbar({ theme, onToggleTheme, onOpenAddModal, hasTransactions, onClearAll }) {
+export default function Navbar({
+  theme,
+  onToggleTheme,
+  isAdmin,
+  onOpenLogin,
+  onLogout,
+  onOpenAddModal,
+  hasTransactions,
+  onClearAll,
+}) {
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-slate-950/80 backdrop-blur-md">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 min-h-16 py-2 flex items-center justify-between gap-3">
@@ -25,8 +34,15 @@ export default function Navbar({ theme, onToggleTheme, onOpenAddModal, hasTransa
         </div>
 
         {/* Actions */}
-        <div className="flex items-center gap-2">
-          {hasTransactions && (
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          {isAdmin && (
+            <span className="hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Admin
+            </span>
+          )}
+
+          {isAdmin && hasTransactions && (
             <button
               type="button"
               onClick={onClearAll}
@@ -43,19 +59,42 @@ export default function Navbar({ theme, onToggleTheme, onOpenAddModal, hasTransa
             onClick={onToggleTheme}
             aria-label={theme === 'dark' ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
             title={theme === 'dark' ? 'Mode Terang' : 'Mode Gelap'}
-            className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-amber-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className="p-2 sm:p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-amber-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           >
             {theme === 'dark' ? <Sun className="w-4 h-4 sm:w-5 sm:h-5" /> : <Moon className="w-4 h-4 sm:w-5 sm:h-5" />}
           </button>
 
-          <button
-            type="button"
-            onClick={onOpenAddModal}
-            className="lg:hidden inline-flex items-center gap-1 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white text-xs sm:text-sm font-semibold shadow-sm shadow-emerald-600/20 transition cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            <span>Catat</span>
-          </button>
+          {isAdmin ? (
+            <>
+              <button
+                type="button"
+                onClick={onOpenAddModal}
+                className="lg:hidden inline-flex items-center gap-1 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white text-xs sm:text-sm font-semibold shadow-sm shadow-emerald-600/20 transition cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <span>Catat</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onLogout}
+                title="Keluar dari mode admin"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-semibold transition cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-500" />
+                <span className="hidden sm:inline">Logout</span>
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenLogin}
+              className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white text-xs sm:text-sm font-semibold shadow-sm shadow-emerald-600/20 transition cursor-pointer"
+            >
+              <LogIn className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <span>Login</span>
+            </button>
+          )}
         </div>
       </div>
     </header>

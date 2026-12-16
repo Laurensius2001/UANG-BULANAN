@@ -24,6 +24,7 @@ export default function TransactionList({
   onEdit,
   onDelete,
   onLoadSample,
+  isAdmin = false,
 }) {
   return (
     <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
@@ -87,10 +88,12 @@ export default function TransactionList({
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs mx-auto">
             {allCount === 0
-              ? 'Mulai catat pemasukan atau pengeluaran pertama Anda, atau muat contoh data untuk mencoba.'
+              ? isAdmin
+                ? 'Mulai catat pemasukan atau pengeluaran pertama Anda, atau muat contoh data untuk mencoba.'
+                : 'Belum ada catatan transaksi pada bulan ini.'
               : 'Coba ubah kata kunci pencarian atau filter yang dipilih.'}
           </p>
-          {allCount === 0 && (
+          {allCount === 0 && isAdmin && (
             <button
               type="button"
               onClick={onLoadSample}
@@ -163,26 +166,28 @@ export default function TransactionList({
                         )}
                       </div>
 
-                      <div className="flex items-center gap-0.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => onEdit(item)}
-                          aria-label={`Edit ${item.title}`}
-                          title="Edit"
-                          className="p-1 sm:p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:text-emerald-400 dark:hover:bg-emerald-500/10 transition cursor-pointer"
-                        >
-                          <Pencil className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDelete(item)}
-                          aria-label={`Hapus ${item.title}`}
-                          title="Hapus"
-                          className="p-1 sm:p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:text-rose-400 dark:hover:bg-rose-500/10 transition cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                        </button>
-                      </div>
+                      {isAdmin && (
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => onEdit(item)}
+                            aria-label={`Edit ${item.title}`}
+                            title="Edit"
+                            className="p-1 sm:p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:text-emerald-400 dark:hover:bg-emerald-500/10 transition cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDelete(item)}
+                            aria-label={`Hapus ${item.title}`}
+                            title="Hapus"
+                            className="p-1 sm:p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:text-rose-400 dark:hover:bg-rose-500/10 transition cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                          </button>
+                        </div>
+                      )}
                     </div>
 
                     {item.note && (

@@ -6,8 +6,19 @@ import SummaryCards from './components/SummaryCards';
 import TransactionForm from './components/TransactionForm';
 import TransactionList from './components/TransactionList';
 import MonthlyBudgetModal from './components/MonthlyBudgetModal';
+import LoginModal from './components/LoginModal';
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { useTheme } from './hooks/useTheme';
+import {
+  apiDeleteTransaction,
+  apiResetAll,
+  apiSaveBudget,
+  apiSaveTransaction,
+  fetchAllData,
+  getStoredToken,
+  loginAdmin,
+  setStoredToken,
+} from './utils/api';
 import {
   createSampleTransactions,
   formatMonthLabel,
@@ -31,8 +42,34 @@ export default function App() {
   const [isMobileModalOpen, setIsMobileModalOpen] = useState(false);
   const [isBudgetModalOpen, setIsBudgetModalOpen] = useState(false);
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+
+  const [adminToken, setAdminToken] = useState(() => getStoredToken());
+  const [storageMode, setStorageMode] = useState('local');
+  const [isLoadingData, setIsLoadingData] = useState(true);
 
   const [toast, setToast] = useState(null);
+
+  const isAdmin = Boolean(adminToken);
+
+  useEffect(() => {
+    let active = true;
+    fetchAllData()
+      .then((res) => {
+        if (!active) return;
+        if (res.mode === 'cloud') {
+          setStorageMode('cloud');
+          setTransactions(res.transactions);
+          setMonthlyBudgets(res.monthlyBudgets);
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoadingData(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [setTransactions, setMonthlyBudgets]);
 
   useEffect(() => {
     if (!toast) return;
@@ -86,37 +123,69 @@ export default function App() {
       });
   }, [monthTransactions, filterType, searchQuery]);
 
-  const handleSaveMonthlyBudget = (monthKey, amount) => {
-    setMonthlyBudgets((prev) => ({
-      ...prev,
-      [monthKey]: amount,
-    }));
-    setToast({
-      message: `Uang bulanan ${formatMonthLabel(monthKey)} diatur ke ${formatRupiah(amount)}.`,
-    });
+  const handleLogin = async (username, password) => {
+    const { token } = await loginAdmin(username, password);
+    setStoredToken(token);
+    setAdminToken(token);
+    setToast({ message: 'Berhasil masuk ke mode Admin.' });
   };
 
-  const handleSaveTransaction = (item) => {
-    const isEditing = transactions.some((t) => t.id === item.id);
-    if (isEditing) {
-      setTransactions((prev) => prev.map((t) => (t.id === item.id ? item : t)));
-      setToast({ message: 'Transaksi berhasil diperbarui.' });
-    } else {
-      setTransactions((prev) => [item, ...prev]);
-      setToast({ message: 'Transaksi berhasil dicatat.' });
-    }
-    // Switch to the transaction's month if user picked a date in another month
-    if (item.date && item.date.length >= 7) {
-      const itemMonth = item.date.slice(0, 7);
-      if (itemMonth !== selectedMonth) {
-        setSelectedMonth(itemMonth);
-      }
-    }
+  const handleLogout = () => {
+    setStoredToken('');
+    setAdminToken('');
     setEditingItem(null);
     setIsMobileModalOpen(false);
+    setIsBudgetModalOpen(false);
+    setIsResetModalOpen(false);
+    setToast({ message: 'Keluar dari mode Admin.' });
+  };
+
+  const handleSaveMonthlyBudget = async (monthKey, amount) => {
+    try {
+      if (storageMode === 'cloud') {
+        await apiSaveBudget(monthKey, amount, adminToken);
+      }
+      setMonthlyBudgets((prev) => ({
+        ...prev,
+        [monthKey]: amount,
+      }));
+      setToast({
+        message: `Uang bulanan ${formatMonthLabel(monthKey)} diatur ke ${formatRupiah(amount)}.`,
+      });
+    } catch (err) {
+      setToast({ message: err.message || 'Gagal menyimpan uang bulanan.' });
+    }
+  };
+
+  const handleSaveTransaction = async (item) => {
+    const isEditing = transactions.some((t) => t.id === item.id);
+    try {
+      if (storageMode === 'cloud') {
+        await apiSaveTransaction(item, adminToken);
+      }
+      if (isEditing) {
+        setTransactions((prev) => prev.map((t) => (t.id === item.id ? item : t)));
+        setToast({ message: 'Transaksi berhasil diperbarui.' });
+      } else {
+        setTransactions((prev) => [item, ...prev]);
+        setToast({ message: 'Transaksi berhasil dicatat.' });
+      }
+      // Switch to the transaction's month if user picked a date in another month
+      if (item.date && item.date.length >= 7) {
+        const itemMonth = item.date.slice(0, 7);
+        if (itemMonth !== selectedMonth) {
+          setSelectedMonth(itemMonth);
+        }
+      }
+      setEditingItem(null);
+      setIsMobileModalOpen(false);
+    } catch (err) {
+      setToast({ message: err.message || 'Gagal menyimpan transaksi.' });
+    }
   };
 
   const handleEditClick = (item) => {
+    if (!isAdmin) return;
     setEditingItem(item);
     if (window.innerWidth < 1024) {
       setIsMobileModalOpen(true);
@@ -125,47 +194,84 @@ export default function App() {
     }
   };
 
-  const handleDeleteTransaction = (item) => {
-    setTransactions((prev) => prev.filter((t) => t.id !== item.id));
-    if (editingItem?.id === item.id) {
-      setEditingItem(null);
+  const handleDeleteTransaction = async (item) => {
+    if (!isAdmin) return;
+    try {
+      if (storageMode === 'cloud') {
+        await apiDeleteTransaction(item.id, adminToken);
+      }
+      setTransactions((prev) => prev.filter((t) => t.id !== item.id));
+      if (editingItem?.id === item.id) {
+        setEditingItem(null);
+      }
+      setToast({
+        message: `"${item.title}" dihapus.`,
+        undoItem: item,
+      });
+    } catch (err) {
+      setToast({ message: err.message || 'Gagal menghapus transaksi.' });
     }
-    setToast({
-      message: `"${item.title}" dihapus.`,
-      undoItem: item,
-    });
   };
 
-  const handleUndoDelete = () => {
+  const handleUndoDelete = async () => {
     if (!toast?.undoItem) return;
-    setTransactions((prev) => [toast.undoItem, ...prev]);
-    setToast(null);
-  };
-
-  const handleLoadSample = () => {
-    const samples = createSampleTransactions(selectedMonth);
-    setTransactions((prev) => [...samples, ...prev]);
-    if (currentMonthlyBudget === 0) {
-      setMonthlyBudgets((prev) => ({
-        ...prev,
-        [selectedMonth]: 3000000,
-      }));
+    const item = toast.undoItem;
+    try {
+      if (storageMode === 'cloud') {
+        await apiSaveTransaction(item, adminToken);
+      }
+      setTransactions((prev) => [item, ...prev]);
+      setToast(null);
+    } catch (err) {
+      setToast({ message: err.message || 'Gagal memulihkan transaksi.' });
     }
-    setFilterType('all');
-    setSearchQuery('');
-    setToast({
-      message: `Contoh data & uang bulanan ${formatMonthLabel(selectedMonth)} dimuat.`,
-    });
   };
 
-  const handleConfirmReset = () => {
-    setTransactions([]);
-    setMonthlyBudgets({});
-    setEditingItem(null);
-    setFilterType('all');
-    setSearchQuery('');
-    setIsResetModalOpen(false);
-    setToast({ message: 'Semua data transaksi & uang bulanan telah dihapus.' });
+  const handleLoadSample = async () => {
+    if (!isAdmin) return;
+    const samples = createSampleTransactions(selectedMonth);
+    try {
+      if (storageMode === 'cloud') {
+        for (const s of samples) {
+          await apiSaveTransaction(s, adminToken);
+        }
+        if (currentMonthlyBudget === 0) {
+          await apiSaveBudget(selectedMonth, 3000000, adminToken);
+        }
+      }
+      setTransactions((prev) => [...samples, ...prev]);
+      if (currentMonthlyBudget === 0) {
+        setMonthlyBudgets((prev) => ({
+          ...prev,
+          [selectedMonth]: 3000000,
+        }));
+      }
+      setFilterType('all');
+      setSearchQuery('');
+      setToast({
+        message: `Contoh data & uang bulanan ${formatMonthLabel(selectedMonth)} dimuat.`,
+      });
+    } catch (err) {
+      setToast({ message: err.message || 'Gagal memuat contoh data.' });
+    }
+  };
+
+  const handleConfirmReset = async () => {
+    if (!isAdmin) return;
+    try {
+      if (storageMode === 'cloud') {
+        await apiResetAll(adminToken);
+      }
+      setTransactions([]);
+      setMonthlyBudgets({});
+      setEditingItem(null);
+      setFilterType('all');
+      setSearchQuery('');
+      setIsResetModalOpen(false);
+      setToast({ message: 'Semua data transaksi & uang bulanan telah dihapus.' });
+    } catch (err) {
+      setToast({ message: err.message || 'Gagal mereset data.' });
+    }
   };
 
   const hasAnyData =
@@ -176,6 +282,9 @@ export default function App() {
       <Navbar
         theme={theme}
         onToggleTheme={toggleTheme}
+        isAdmin={isAdmin}
+        onOpenLogin={() => setIsLoginModalOpen(true)}
+        onLogout={handleLogout}
         onOpenAddModal={() => {
           setEditingItem(null);
           setIsMobileModalOpen(true);
@@ -185,83 +294,107 @@ export default function App() {
       />
 
       <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-6 pb-24 lg:pb-10 space-y-4 sm:space-y-5">
-        {/* Selector Bulan + Tombol Uang Bulanan */}
-        <MonthSelector
-          selectedMonth={selectedMonth}
-          onChangeMonth={(nextMonth) => {
-            setSelectedMonth(nextMonth);
-            setEditingItem(null);
-          }}
-          monthlyBudget={currentMonthlyBudget}
-          onEditBudget={() => setIsBudgetModalOpen(true)}
-        />
-
-        {/* Ringkasan Uang Bulanan */}
-        <SummaryCards
-          selectedMonth={selectedMonth}
-          monthlyBudget={currentMonthlyBudget}
-          extraIncome={summary.extraIncome}
-          totalExpense={summary.totalExpense}
-          expenseCount={summary.expenseCount}
-          onEditBudget={() => setIsBudgetModalOpen(true)}
-        />
-
-        {/* Konten Utama: 1 kolom di mobile, 2 kolom di desktop */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
-          {/* Kolom Kiri (Desktop): Form */}
-          <aside className="hidden lg:block lg:col-span-5 space-y-5 sticky top-22">
-            <div className="rounded-2xl p-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
-              <TransactionForm
-                selectedMonth={selectedMonth}
-                editingItem={editingItem}
-                onSave={handleSaveTransaction}
-                onCancelEdit={() => setEditingItem(null)}
-              />
-            </div>
-          </aside>
-
-          {/* Kolom Kanan (Desktop) / Utama (Mobile): Riwayat Transaksi */}
-          <div className="lg:col-span-7 space-y-5">
-            <TransactionList
-              selectedMonth={selectedMonth}
-              transactions={filteredTransactions}
-              allCount={monthTransactions.length}
-              filterType={filterType}
-              onFilterTypeChange={setFilterType}
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-              onEdit={handleEditClick}
-              onDelete={handleDeleteTransaction}
-              onLoadSample={handleLoadSample}
-            />
+        {isLoadingData ? (
+          <div className="rounded-2xl p-8 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-center text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+            Memuat catatan keuangan...
           </div>
-        </div>
+        ) : (
+          <>
+            {/* Selector Bulan + Tombol Uang Bulanan */}
+            <MonthSelector
+              selectedMonth={selectedMonth}
+              onChangeMonth={(nextMonth) => {
+                setSelectedMonth(nextMonth);
+                setEditingItem(null);
+              }}
+              monthlyBudget={currentMonthlyBudget}
+              onEditBudget={() => setIsBudgetModalOpen(true)}
+              isAdmin={isAdmin}
+            />
+
+            {/* Ringkasan Uang Bulanan */}
+            <SummaryCards
+              selectedMonth={selectedMonth}
+              monthlyBudget={currentMonthlyBudget}
+              extraIncome={summary.extraIncome}
+              totalExpense={summary.totalExpense}
+              expenseCount={summary.expenseCount}
+              onEditBudget={() => setIsBudgetModalOpen(true)}
+              isAdmin={isAdmin}
+            />
+
+            {/* Konten Utama: Publik 1 kolom, Admin 2 kolom di desktop */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
+              {/* Kolom Kiri (Desktop, Admin only): Form */}
+              {isAdmin && (
+                <aside className="hidden lg:block lg:col-span-5 space-y-5 sticky top-22">
+                  <div className="rounded-2xl p-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
+                    <TransactionForm
+                      selectedMonth={selectedMonth}
+                      editingItem={editingItem}
+                      onSave={handleSaveTransaction}
+                      onCancelEdit={() => setEditingItem(null)}
+                    />
+                  </div>
+                </aside>
+              )}
+
+              {/* Riwayat Transaksi */}
+              <div className={`${isAdmin ? 'lg:col-span-7' : 'lg:col-span-12'} space-y-5`}>
+                <TransactionList
+                  selectedMonth={selectedMonth}
+                  transactions={filteredTransactions}
+                  allCount={monthTransactions.length}
+                  filterType={filterType}
+                  onFilterTypeChange={setFilterType}
+                  searchQuery={searchQuery}
+                  onSearchChange={setSearchQuery}
+                  onEdit={handleEditClick}
+                  onDelete={handleDeleteTransaction}
+                  onLoadSample={handleLoadSample}
+                  isAdmin={isAdmin}
+                />
+              </div>
+            </div>
+          </>
+        )}
       </main>
 
-      {/* Floating Action Button untuk Mobile */}
-      <button
-        type="button"
-        onClick={() => {
-          setEditingItem(null);
-          setIsMobileModalOpen(true);
-        }}
-        aria-label="Catat transaksi baru"
-        className="lg:hidden fixed right-5 bottom-5 z-30 w-14 h-14 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white shadow-lg shadow-emerald-600/30 flex items-center justify-center transition cursor-pointer"
-      >
-        <Plus className="w-6 h-6" />
-      </button>
+      {/* Floating Action Button untuk Mobile (Admin only) */}
+      {isAdmin && (
+        <button
+          type="button"
+          onClick={() => {
+            setEditingItem(null);
+            setIsMobileModalOpen(true);
+          }}
+          aria-label="Catat transaksi baru"
+          className="lg:hidden fixed right-5 bottom-5 z-30 w-14 h-14 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white shadow-lg shadow-emerald-600/30 flex items-center justify-center transition cursor-pointer"
+        >
+          <Plus className="w-6 h-6" />
+        </button>
+      )}
 
-      {/* Modal Atur Uang Bulanan */}
-      <MonthlyBudgetModal
-        isOpen={isBudgetModalOpen}
-        monthKey={selectedMonth}
-        currentBudget={currentMonthlyBudget}
-        onSave={handleSaveMonthlyBudget}
-        onClose={() => setIsBudgetModalOpen(false)}
+      {/* Modal Login Admin */}
+      <LoginModal
+        isOpen={isLoginModalOpen}
+        onClose={() => setIsLoginModalOpen(false)}
+        onLogin={handleLogin}
       />
 
-      {/* Modal Form untuk Mobile / Tablet */}
-      {isMobileModalOpen && (
+      {/* Modal Atur Uang Bulanan (Admin only) */}
+      {isAdmin && (
+        <MonthlyBudgetModal
+          isOpen={isBudgetModalOpen}
+          monthKey={selectedMonth}
+          currentBudget={currentMonthlyBudget}
+          onSave={handleSaveMonthlyBudget}
+          onClose={() => setIsBudgetModalOpen(false)}
+        />
+      )}
+
+      {/* Modal Form untuk Mobile / Tablet (Admin only) */}
+      {isAdmin && isMobileModalOpen && (
         <div
           className="lg:hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-xs p-0 sm:p-4"
           onClick={() => {
@@ -288,8 +421,8 @@ export default function App() {
         </div>
       )}
 
-      {/* Modal Konfirmasi Reset */}
-      {isResetModalOpen && (
+      {/* Modal Konfirmasi Reset (Admin only) */}
+      {isAdmin && isResetModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
           onClick={() => setIsResetModalOpen(false)}

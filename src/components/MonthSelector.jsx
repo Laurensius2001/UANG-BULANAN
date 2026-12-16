@@ -6,6 +6,7 @@ export default function MonthSelector({
   onChangeMonth,
   monthlyBudget,
   onEditBudget,
+  isAdmin = false,
 }) {
   const isCurrentMonth = selectedMonth === getCurrentMonthKey();
 
@@ -54,19 +55,21 @@ export default function MonthSelector({
         )}
       </div>
 
-      {/* Quick Budget CTA */}
-      <button
-        type="button"
-        onClick={onEditBudget}
-        className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
-          monthlyBudget > 0
-            ? 'border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/70 hover:bg-emerald-100/80 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-            : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm shadow-emerald-600/20'
-        }`}
-      >
-        <Coins className="w-4 h-4" />
-        <span>{monthlyBudget > 0 ? 'Ubah Uang Bulanan' : 'Atur Uang Bulanan'}</span>
-      </button>
+      {/* Quick Budget CTA (Admin only) */}
+      {isAdmin && (
+        <button
+          type="button"
+          onClick={onEditBudget}
+          className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
+            monthlyBudget > 0
+              ? 'border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/70 hover:bg-emerald-100/80 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+              : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm shadow-emerald-600/20'
+          }`}
+        >
+          <Coins className="w-4 h-4" />
+          <span>{monthlyBudget > 0 ? 'Ubah Uang Bulanan' : 'Atur Uang Bulanan'}</span>
+        </button>
+      )}
     </section>
   );
 }

@@ -8,6 +8,7 @@ export default function SummaryCards({
   totalExpense,
   expenseCount,
   onEditBudget,
+  isAdmin = false,
 }) {
   const totalFunds = monthlyBudget + extraIncome;
   const remaining = totalFunds - totalExpense;
@@ -77,14 +78,16 @@ export default function SummaryCards({
             <span className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400">
               Uang Bulanan
             </span>
-            <button
-              type="button"
-              onClick={onEditBudget}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 transition cursor-pointer"
-            >
-              <Pencil className="w-3 h-3" />
-              {monthlyBudget > 0 ? 'Ubah' : 'Atur'}
-            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={onEditBudget}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 transition cursor-pointer"
+              >
+                <Pencil className="w-3 h-3" />
+                {monthlyBudget > 0 ? 'Ubah' : 'Atur'}
+              </button>
+            )}
           </div>
 
           <p className="text-lg sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white truncate">
@@ -101,7 +104,9 @@ export default function SummaryCards({
             <span className="truncate">
               {monthlyBudget > 0
                 ? 'Dana utama bulan ini'
-                : 'Klik "Atur" untuk mengisi'}
+                : isAdmin
+                  ? 'Klik "Atur" untuk mengisi'
+                  : 'Belum diatur'}
             </span>
           )}
           <Coins className="w-4 h-4 text-emerald-500 shrink-0" />
