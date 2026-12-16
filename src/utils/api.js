@@ -64,7 +64,7 @@ export async function loginAdmin(username, password) {
 
 export async function fetchAllData() {
   try {
-    const res = await fetch('/api/data', { cache: 'no-store' });
+    const res = await fetch(`/api/data?_t=${Date.now()}`, { cache: 'no-store' });
     const data = await parseJsonSafe(res);
     if (data !== null && res.ok) {
       return {

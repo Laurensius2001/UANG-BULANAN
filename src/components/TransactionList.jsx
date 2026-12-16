@@ -1,3 +1,4 @@
+import { useState, useRef, useEffect } from 'react';
 import {
   Search,
   Pencil,
@@ -6,12 +7,20 @@ import {
   ArrowUpRight,
   Sparkles,
   ReceiptText,
+  SlidersHorizontal,
+  Check,
 } from 'lucide-react';
 import {
   formatRupiah,
   formatDate,
   formatMonthLabel,
 } from '../utils/format';
+
+const FILTER_OPTIONS = [
+  { value: 'all', label: 'Semua' },
+  { value: 'income', label: 'Masuk' },
+  { value: 'expense', label: 'Keluar' },
+];
 
 export default function TransactionList({
   selectedMonth,
@@ -25,24 +34,57 @@ export default function TransactionList({
   onDelete,
   onLoadSample,
   isAdmin = false,
+  isLive = false,
 }) {
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const filterRef = useRef(null);
+
+  useEffect(() => {
+    if (!isFilterOpen) return;
+    const handleOutside = (e) => {
+      if (filterRef.current && !filterRef.current.contains(e.target)) {
+        setIsFilterOpen(false);
+      }
+    };
+    const handleKey = (e) => {
+      if (e.key === 'Escape') setIsFilterOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [isFilterOpen]);
+
   return (
-    <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+    <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-visible lg:overflow-hidden flex flex-col lg:h-full lg:min-h-0">
       {/* Header & Filters */}
-      <div className="p-3.5 sm:p-5 border-b border-slate-100 dark:border-slate-800 space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+      <div className="shrink-0 p-3.5 sm:p-5 border-b border-slate-100 dark:border-slate-800 space-y-3">
+        <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-              Riwayat • {formatMonthLabel(selectedMonth)}
-            </h2>
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                Riwayat • {formatMonthLabel(selectedMonth)}
+              </h2>
+              {isLive && (
+                <span
+                  title="Sinkronisasi otomatis aktif"
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  Live
+                </span>
+              )}
+            </div>
             <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
               Menampilkan {transactions.length} dari {allCount} transaksi bulan ini
             </p>
           </div>
         </div>
 
-        {/* Search + Type Pills */}
-        <div className="flex flex-col sm:flex-row gap-2">
+        {/* Search + Filter */}
+        <div className="flex items-center gap-2">
           <div className="relative flex-1">
             <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400 absolute left-3 sm:left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -50,21 +92,65 @@ export default function TransactionList({
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Cari transaksi atau catatan..."
-              className="w-full pl-8.5 sm:pl-9 pr-3 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 transition"
+              className="w-full h-9 sm:h-auto pl-8.5 sm:pl-9 pr-3 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 transition"
             />
           </div>
 
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 shrink-0">
-            {[
-              { value: 'all', label: 'Semua' },
-              { value: 'income', label: 'Masuk' },
-              { value: 'expense', label: 'Keluar' },
-            ].map((tab) => (
+          {/* Mobile: Compact Filter Icon + Small Dropdown (< sm) */}
+          <div className="relative sm:hidden shrink-0" ref={filterRef}>
+            <button
+              type="button"
+              onClick={() => setIsFilterOpen((prev) => !prev)}
+              aria-label="Filter transaksi"
+              aria-expanded={isFilterOpen}
+              title="Filter"
+              className={`relative w-9 h-9 inline-flex items-center justify-center rounded-xl border transition cursor-pointer ${
+                filterType !== 'all'
+                  ? 'border-emerald-300 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              {filterType !== 'all' && (
+                <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              )}
+            </button>
+
+            {isFilterOpen && (
+              <div className="absolute right-0 mt-1.5 w-28 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-lg p-1 z-30">
+                {FILTER_OPTIONS.map((tab) => {
+                  const isActive = filterType === tab.value;
+                  return (
+                    <button
+                      key={tab.value}
+                      type="button"
+                      onClick={() => {
+                        onFilterTypeChange(tab.value);
+                        setIsFilterOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+                        isActive
+                          ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold'
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      {isActive && <Check className="w-3 h-3 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Desktop/Tablet: 3-Tab Switcher (sm+) */}
+          <div className="hidden sm:grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 shrink-0">
+            {FILTER_OPTIONS.map((tab) => (
               <button
                 key={tab.value}
                 type="button"
                 onClick={() => onFilterTypeChange(tab.value)}
-                className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
                   filterType === tab.value
                     ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
@@ -79,7 +165,7 @@ export default function TransactionList({
 
       {/* List Content */}
       {transactions.length === 0 ? (
-        <div className="py-14 px-6 text-center">
+        <div className="py-14 px-6 text-center lg:flex-1 lg:flex lg:flex-col lg:items-center lg:justify-center">
           <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 mx-auto mb-3 flex items-center justify-center">
             <ReceiptText className="w-6 h-6" />
           </div>
@@ -105,7 +191,7 @@ export default function TransactionList({
           )}
         </div>
       ) : (
-        <ul className="divide-y divide-slate-100 dark:divide-slate-800/80">
+        <ul className="divide-y divide-slate-100 dark:divide-slate-800/80 lg:flex-1 lg:overflow-y-auto">
           {transactions.map((item) => {
             const isIncome = item.type === 'income';
 
