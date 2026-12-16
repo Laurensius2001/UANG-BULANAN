@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Wallet, Sun, Moon, LogIn, LogOut, ExternalLink } from 'lucide-react';
+import { Wallet, Sun, Moon, LogIn, LogOut, ExternalLink, Download, Upload } from 'lucide-react';
 
 function AdminAvatarSvg({ className = 'w-full h-full' }) {
   return (
@@ -33,9 +33,12 @@ export default function Navbar({
   isAdmin,
   onOpenLogin,
   onLogout,
+  onExportData,
+  onImportData,
 }) {
   const [isAvatarMenuOpen, setIsAvatarMenuOpen] = useState(false);
   const menuRef = useRef(null);
+  const fileInputRef = useRef(null);
 
   useEffect(() => {
     if (!isAvatarMenuOpen) return;
@@ -143,7 +146,32 @@ export default function Navbar({
                     </div>
                   </div>
 
-                  <div className="p-1.5">
+                  <div className="p-1.5 space-y-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsAvatarMenuOpen(false);
+                        onExportData?.();
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                    >
+                      <Download className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                      <span>Export Data</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        fileInputRef.current?.click();
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                    >
+                      <Upload className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                      <span>Import Data</span>
+                    </button>
+
+                    <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+
                     <button
                       type="button"
                       onClick={() => {
@@ -156,6 +184,21 @@ export default function Navbar({
                       <span>Logout</span>
                     </button>
                   </div>
+
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".json,application/json"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      setIsAvatarMenuOpen(false);
+                      if (file) {
+                        onImportData?.(file);
+                      }
+                    }}
+                  />
                 </div>
               )}
             </div>

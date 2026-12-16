@@ -370,6 +370,70 @@ export default function App() {
     }
   };
 
+  const handleExportData = () => {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      transactions,
+      monthlyBudgets,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `uangbulanan-c211-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setToast({ message: `Berhasil export ${transactions.length} transaksi.` });
+  };
+
+  const handleImportData = async (file) => {
+    if (!isAdmin) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const importedTx = Array.isArray(parsed?.transactions) ? parsed.transactions : [];
+      const importedBudgets =
+        parsed?.monthlyBudgets && typeof parsed.monthlyBudgets === 'object'
+          ? parsed.monthlyBudgets
+          : {};
+
+      if (importedTx.length === 0 && Object.keys(importedBudgets).length === 0) {
+        setToast({ message: 'File JSON kosong atau format tidak sesuai.' });
+        return;
+      }
+
+      setToast({ message: `Mengimpor ${importedTx.length} transaksi...` });
+
+      if (storageMode === 'cloud') {
+        for (const item of importedTx) {
+          await apiSaveTransaction(item, adminToken);
+        }
+        for (const [monthKey, amount] of Object.entries(importedBudgets)) {
+          await apiSaveBudget(monthKey, Number(amount) || 0, adminToken);
+        }
+        lastSnapshotRef.current = '';
+        await syncFromCloud();
+        notifyOtherTabs();
+      } else {
+        setTransactions((prev) => {
+          const map = new Map(prev.map((t) => [t.id, t]));
+          importedTx.forEach((t) => map.set(t.id, t));
+          return Array.from(map.values());
+        });
+        setMonthlyBudgets((prev) => ({ ...prev, ...importedBudgets }));
+        notifyOtherTabs();
+      }
+
+      setToast({
+        message: `Berhasil migrasi ${importedTx.length} transaksi & uang bulanan!`,
+      });
+    } catch (err) {
+      setToast({ message: err.message || 'Gagal mengimpor file JSON.' });
+    }
+  };
+
   return (
     <div className="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
       <Navbar
@@ -378,6 +442,8 @@ export default function App() {
         isAdmin={isAdmin}
         onOpenLogin={() => setIsLoginModalOpen(true)}
         onLogout={handleLogout}
+        onExportData={handleExportData}
+        onImportData={handleImportData}
       />
 
       <main className="flex-1 flex flex-col lg:min-h-0 lg:overflow-hidden w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-5 pb-24 lg:pb-5 gap-4">
